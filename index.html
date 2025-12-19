@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StudyPlanr - Smart Study Scheduler</title>
+    <meta name="description" content="Generate personalized weekly study schedules instantly">
+    <!-- PWA Manifest (optional enhancement) -->
+    <link rel="manifest" href="data:application/json;base64,eyJuYW1lIjoiU3R1ZHlQbGFucnIiLCJzaG9ydF9uYW1lIjoiU3R1ZHlQbGFucnIiLCJzdGFydF91cmwiOiIvIiwic3RhdHVzX2iCIiwicGljIiwiIiwiYmFja2dyb3VuZF9jb2xvcigiICIjZmZmIiwidGhlbWVfY29sb3IiOiIjNjc2Nzk4IiwiZGlzcGxheSI6InN0YW5kYWxvbmUiLCJvcmllbnRhdGlvbiI6InBvcnRyYWl0In0=">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; padding: 20px; }
+        .container { max-width: 800px; margin: 0 auto; background: white; border-radius: 20px; box-shadow: 0 20px 40px rgba(0,0,0,0.1); overflow: hidden; }
+        header { background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); color: white; padding: 30px; text-align: center; }
+        .nav { display: flex; justify-content: space-between; align-items: center; padding: 0 20px; background: rgba(255,255,255,0.1); backdrop-filter: blur(10px); }
+        .hamburger { display: none; flex-direction: column; cursor: pointer; gap: 4px; }
+        .hamburger span { width: 25px; height: 3px; background: white; border-radius: 2px; transition: 0.3s; }
+        .sections { display: flex; overflow-x: auto; scrollbar-width: none; }
+        .section-btn { flex: 1; padding: 15px; text-align: center; background: rgba(255,255,255,0.2); color: white; border: none; cursor: pointer; font-size: 16px; transition: 0.3s; white-space: nowrap; }
+        .section-btn.active { background: rgba(255,255,255,0.4); }
+        .content { padding: 40px; }
+        .form-group { margin-bottom: 25px; }
+        label { display: block; margin-bottom: 8px; font-weight: 600; color: #333; }
+        input, select { width: 100%; padding: 15px; border: 2px solid #e1e5e9; border-radius: 12px; font-size: 16px; transition: border-color 0.3s; }
+        input:focus, select:focus { outline: none; border-color: #4facfe; }
+        button { width: 100%; padding: 18px; background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); color: white; border: none; border-radius: 12px; font-size: 18px; font-weight: 600; cursor: pointer; transition: transform 0.3s; }
+        button:hover { transform: translateY(-2px); }
+        .results { display: none; margin-top: 30px; }
+        .schedule-table { width: 100%; border-collapse: collapse; margin-top: 20px; background: #f8f9fa; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        .schedule-table th, .schedule-table td { padding: 15px; text-align: left; border-bottom: 1px solid #e1e5e9; }
+        .schedule-table th { background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); color: white; font-weight: 600; }
+        .schedule-table tr:hover { background: #f0f8ff; }
+        @media (max-width: 768px) {
+            .hamburger { display: flex; }
+            .sections { display: none; }
+            .sections.mobile-open { display: flex; }
+            body { padding: 10px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📚 StudyPlanr</h1>
+            <p>Your AI-Powered Weekly Study Scheduler</p>
+        </header>
+        
+        <nav class="nav">
+            <div class="hamburger" onclick="toggleMobileMenu()">
+                <span></span><span></span><span></span>
+            </div>
+            <div class="sections" id="sections">
+                <button class="section-btn active" onclick="showSection('input')">Input</button>
+                <button class="section-btn" onclick="showSection('results')">Schedule</button>
+            </div>
+        </nav>
+        
+        <div class="content" id="input-section">
+            <form id="studyForm">
+                <div class="form-group">
+                    <label>Total Study Hours/Week:</label>
+                    <input type="number" id="totalHours" min="1" max="60" value="20" required>
+                </div>
+                <div class="form-group">
+                    <label>Subjects (comma separated):</label>
+                    <input type="text" id="subjects" value="Math,Science,English" required>
+                </div>
+                <div class="form-group">
+                    <label>Deadline Priority (days from today):</label>
+                    <input type="number" id="deadline" min="1" max="30" value="7" required>
+                </div>
+                <button type="submit">Generate My Study Plan ✨</button>
+            </form>
+            <div class="results" id="results">
+                <h2>Your Weekly Schedule</h2>
+                <table class="schedule-table" id="scheduleTable"></table>
+                <button onclick="generatePlan()" style="margin-top: 20px; width: auto; padding: 12px 24px;">Regenerate</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Data retention with localStorage
+        function loadData() {
+            const data = JSON.parse(localStorage.getItem('studyData') || '{}');
+            document.getElementById('totalHours').value = data.totalHours || 20;
+            document.getElementById('subjects').value = data.subjects || 'Math,Science,English';
+            document.getElementById('deadline').value = data.deadline || 7;
+        }
+
+        function saveData() {
+            const data = {
+                totalHours: document.getElementById('totalHours').value,
+                subjects: document.getElementById('subjects').value,
+                deadline: document.getElementById('deadline').value
+            };
+            localStorage.setItem('studyData', JSON.stringify(data));
+        }
+
+        // Navigation
+        function showSection(section) {
+            document.querySelectorAll('.section-btn').forEach(btn => btn.classList.remove('active'));
+            event.target.classList.add('active');
+            
+            const inputSection = document.getElementById('input-section');
+            const results = document.getElementById('results');
+            
+            if (section === 'input') {
+                inputSection.querySelector('.form-group').style.display = 'block';
+                results.style.display = 'none';
+            } else {
+                inputSection.querySelector('.form-group').style.display = 'none';
+                results.style.display = 'block';
+                generatePlan();
+            }
+        }
+
+        function toggleMobileMenu() {
+            const sections = document.getElementById('sections');
+            sections.classList.toggle('mobile-open');
+        }
+
+        // Core Logic: Generate Study Schedule
+        function generatePlan() {
+            const totalHours = parseInt(document.getElementById('totalHours').value);
+            const subjects = document.getElementById('subjects').value.split(',').map(s => s.trim()).filter(s => s);
+            const days = 7;
+            const hoursPerDay = (totalHours / subjects.length / days).toFixed(1);
+
+            let tableHTML = `
+                <thead>
+                    <tr>
+                        <th>Day</th>
+                        ${subjects.map(s => `<th>${s}</th>`).join('')}
+                        <th>Total Hours</th>
+                    </tr>
+                </thead>
+                <tbody>`;
+
+            const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+            
+            for (let day = 0; day < days; day++) {
+                tableHTML += `<tr>
+                    <td><strong>${dayNames[day]}</strong></td>`;
+                
+                let dayTotal = 0;
+                subjects.forEach(() => {
+                    const hours = Math.max(0.5, parseFloat(hoursPerDay));
+                    dayTotal += hours;
+                    tableHTML += `<td>${hours}h</td>`;
+                });
+                
+                tableHTML += `<td><strong>${dayTotal.toFixed(1)}h</strong></td></tr>`;
+            }
+
+            tableHTML += '</tbody>';
+            document.getElementById('scheduleTable').innerHTML = tableHTML;
+        }
+
+        // Form handling
+        document.getElementById('studyForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            saveData();
+            showSection('results');
+        });
+
+        // Initialize
+        loadData();
+    </script>
+</body>
+</html>
